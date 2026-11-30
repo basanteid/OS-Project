@@ -168,7 +168,28 @@ void allocate_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 	//TODO: [PROJECT'26.IM#2] USER HEAP - [4] allocate_user_mem
 	//Your code is here
 	//Comment the following line
-	panic("allocate_user_mem() is not implemented yet...!!");
+	//panic("allocate_user_mem() is not implemented yet...!!");
+
+	if (e == NULL || size == 0)
+			return;
+
+		uint32 va  = ROUNDDOWN(virtual_address, PAGE_SIZE);
+		uint32 end = ROUNDUP(virtual_address + size, PAGE_SIZE);
+
+		for (; va < end; va += PAGE_SIZE)
+		{
+			uint32 *ptr_page_table = NULL;
+			// get_page_table: TABLE_NOT_EXIST => ptr_page_table = 0
+			get_page_table(e->env_page_directory, va, &ptr_page_table);
+			if (ptr_page_table == NULL)
+			{
+				// create_page_table links it to the directory & zeroes it
+				ptr_page_table = create_page_table(e->env_page_directory, va);
+			}
+			// Mark ONLY. NO frame, NO page-file entry (lazy allocation)
+			// PERM_PRESENT is left untouched (stays 0)
+			ptr_page_table[PTX(va)] |= PERM_UHPAGE;
+		}
 }
 
 //=====================================
@@ -179,7 +200,59 @@ void free_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 	//TODO: [PROJECT'26.IM#2] USER HEAP - [6] free_user_mem
 	//Your code is here
 	//Comment the following line
-	panic("free_user_mem() is not implemented yet...!!");
+	//panic("free_user_mem() is not implemented yet...!!");
+
+	if (e == NULL || size == 0)
+			return;
+
+		uint32 start = ROUNDDOWN(virtual_address, PAGE_SIZE);
+		uint32 end   = ROUNDUP(virtual_address + size, PAGE_SIZE);
+
+		// [1] O(#pages): unmark + remove from page file
+		for (uint32 va = start; va < end; va += PAGE_SIZE)
+		{
+			uint32 *ptr_page_table = NULL;
+			get_page_table(e->env_page_directory, va, &ptr_page_table);
+			if (ptr_page_table != NULL)
+			{
+				ptr_page_table[PTX(va)] &= ~PERM_UHPAGE;
+			}
+			// safe even if the page was never written to the page file
+			pf_remove_env_page(e, va);
+		}
+
+		// [2] O(WS size): remove from Active list (and its frames from RAM)
+		struct WorkingSetElement *wse = NULL;
+		LIST_FOREACH(wse, &(e->page_WS_active_list), WorkingSetElement)
+		{
+			uint32 wva = ROUNDDOWN(wse->virtual_address, PAGE_SIZE);
+			if (wva >= start && wva < end)
+			{
+				unmap_frame(e->env_page_directory, wva);
+				// keep the FIFO/CLOCK pointer valid
+				if (e->page_last_WS_element == wse)
+					e->page_last_WS_element = LIST_NEXT(wse);
+				LIST_REMOVE(&(e->page_WS_active_list), wse);
+				kfree(wse);
+			}
+		}
+		// the pointer should be NULL if list is no longer full, else first element
+		if (LIST_SIZE(&(e->page_WS_active_list)) + LIST_SIZE(&(e->page_WS_second_list)) < e->page_WS_max_size)
+			e->page_last_WS_element = NULL;
+		else if (e->page_last_WS_element == NULL)
+			e->page_last_WS_element = LIST_FIRST(&(e->page_WS_active_list));
+
+		// [3] same for Second list (LRU approx)
+		LIST_FOREACH(wse, &(e->page_WS_second_list), WorkingSetElement)
+		{
+			uint32 wva = ROUNDDOWN(wse->virtual_address, PAGE_SIZE);
+			if (wva >= start && wva < end)
+			{
+				unmap_frame(e->env_page_directory, wva);
+				LIST_REMOVE(&(e->page_WS_second_list), wse);
+				kfree(wse);
+			}
+		}
 }
 
 //=====================================

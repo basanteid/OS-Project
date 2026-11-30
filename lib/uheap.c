@@ -1,5 +1,29 @@
 #include <inc/lib.h>
 
+
+#define UH_IDX(va)         (((uint32)(va) - USER_HEAP_START) / PAGE_SIZE)
+#define UH_MAX_FREE_AREAS  (NUM_OF_UHEAP_PAGES / 2 + 1)
+
+struct UFreeArea
+{
+	uint32 start_va;
+	uint32 num_pages;
+	LIST_ENTRY(UFreeArea) prev_next_info;
+};
+LIST_HEAD(UFreeAreaList, UFreeArea);
+
+static struct UFreeArea uh_node_pool[UH_MAX_FREE_AREAS];  // nodes gahza (mafeesh malloc le node)
+static struct UFreeAreaList uh_free_areas;                // holes mortaba bel address
+static struct UFreeAreaList uh_unused_nodes;            // nodes eli et-ragga3t
+static uint32 uh_size_in_pages[NUM_OF_UHEAP_PAGES];             // 0 = msh bedayet allocation
+static uint8  uh_is_buddy_page[NUM_OF_UHEAP_PAGES];             // 1 = Buddy System Page
+static struct uspinlock uheap_lock;
+
+static void Basbosa_uheap_init(void);
+static void* uh_page_alloc(uint32 size);
+static void uh_add_free_area(uint32 va, uint32 n);
+static uint32 uh_page_free(uint32 va);
+
 /************************************************************************************/
 //==================================================================================//
 //============================== GIVEN FUNCTIONS ===================================//
@@ -14,6 +38,7 @@ void uheap_init()
 		uheapPlaceStrategy = sys_get_uheap_strategy();
 		uheapPageAllocStart = USER_HEAP_START;
 		uheapPageAllocBreak = USER_HEAP_START;
+		Basbosa_uheap_init(); //Basbosa
 		__firstTimeFlag = 0;
 	}
 }
@@ -34,7 +59,22 @@ void* create_buddy_space()
 	//TODO: [PROJECT'26.IM#2] USER HEAP - [1] create_buddy_space
 	//Your code is here
 	//Comment the following line
-	panic("create_buddy_space() is not implemented yet...!!");
+	//panic("create_buddy_space() is not implemented yet...!!");
+
+	acquire_uspinlock(&uheap_lock); //acquire lock
+	void *va = uh_page_alloc(PAGE_SIZE);
+
+	if (va == NULL)
+	{
+		release_uspinlock(&uheap_lock); //mynfaash atlaa w asib el lock maafol
+		return NULL;
+	}
+
+	uh_is_buddy_page[UH_IDX(va)] = 1; //add it fel buddy pages array
+	release_uspinlock(&uheap_lock); //release lock
+
+	sys_allocate_user_mem((uint32)va, PAGE_SIZE);   //mark UHPAGE
+	return va;
 }
 //=================================
 // [2] DELETE EXISTING BUDDY SPACE:
@@ -44,7 +84,21 @@ void  delete_buddy_space(void *va)
 	//TODO: [PROJECT'26.IM#2] USER HEAP - [2] delete_buddy_space
 	//Your code is here
 	//Comment the following line
-	panic("delete_buddy_space() is not implemented yet...!!");
+	//panic("delete_buddy_space() is not implemented yet...!!");
+
+	uint32 Basbosa_va = (uint32)va; //amlt cast w hateto f variable gded ashan man3odsh kol shwya n3ml cast
+	if (Basbosa_va==0 || Basbosa_va < USER_HEAP_START || Basbosa_va >= USER_HEAP_MAX)
+		panic("delete_buddy_space: invalid address %x", Basbosa_va);
+
+	acquire_uspinlock(&uheap_lock); //acquire lock
+	uh_is_buddy_page[UH_IDX(Basbosa_va)] = 0; //mark it as not buddy fel buddy pages array
+	uint32 Basbosa_no_of_freed_pages = uh_page_free(Basbosa_va);
+	release_uspinlock(&uheap_lock); //release lock
+
+	if (Basbosa_no_of_freed_pages == 0)
+		panic("delete_buddy_space: invalid address %x", Basbosa_va);
+
+	sys_free_user_mem(Basbosa_va, Basbosa_no_of_freed_pages * PAGE_SIZE);  // unmark + WS/RAM + page file
 }
 
 /**************************************************/
@@ -64,7 +118,25 @@ void* malloc(uint32 size)
 	//TODO: [PROJECT'26.IM#2] USER HEAP - [3] malloc
 	//Your code is here
 	//Comment the following line
-	panic("malloc() is not implemented yet...!!");
+	//panic("malloc() is not implemented yet...!!");
+
+	// Block Allocator (bara el lock 3ashan create_buddy_space yakhod el lock brahto)
+	if (size <= DYN_ALLOC_MAX_BLOCK_SIZE)
+		return alloc_block(size);
+
+
+	acquire_uspinlock(&uheap_lock);
+	// PAGE ALLOCATOR
+	void *Basbosa_va_ptr = uh_page_alloc(size);
+	release_uspinlock(&uheap_lock);
+
+	if (Basbosa_va_ptr == NULL)
+		return NULL;
+
+	//ya kernel, ana hgazt el-range el-virtual da starting mn va_ptr w b size ROUNDUP(size, PAGE_SIZE) — saggelo 3ndk fl-Page Table.
+	sys_allocate_user_mem((uint32)Basbosa_va_ptr, ROUNDUP(size, PAGE_SIZE));
+
+	return Basbosa_va_ptr;
 }
 
 //=================================
@@ -75,7 +147,29 @@ void free(void* virtual_address)
 	//TODO: [PROJECT'26.IM#2] USER HEAP - [5] free
 	//Your code is here
 	//Comment the following line
-	panic("free() is not implemented yet...!!");
+	//panic("free() is not implemented yet...!!");
+
+	uint32 Basbosa_va = (uint32)virtual_address;//amlt cast w hateto f variable gded ashan man3odsh kol shwya n3ml cast
+
+	if (Basbosa_va==0 || Basbosa_va < USER_HEAP_START || Basbosa_va >= USER_HEAP_MAX)
+		panic("free: invalid address %x", Basbosa_va);
+
+	// BLOCK ALLOCATOR
+	if (uh_is_buddy_page[UH_IDX(Basbosa_va)])
+	{
+		free_block(virtual_address);
+		return;
+	}
+
+	acquire_uspinlock(&uheap_lock);
+	// PAGE ALLOCATOR
+	uint32 Basbosa_no_of_freed_pages = uh_page_free(Basbosa_va);
+	release_uspinlock(&uheap_lock);
+
+	if (Basbosa_no_of_freed_pages == 0)
+		panic("free: invalid address %x", Basbosa_va);
+
+	sys_free_user_mem(Basbosa_va, Basbosa_no_of_freed_pages * PAGE_SIZE);
 }
 
 //=================================
@@ -124,4 +218,145 @@ void sfree(void* virtual_address)
 	//Your code is here
 	//Comment the following line
 	panic("sfree() is not implemented yet...!!");
+}
+
+
+
+/* ------------------------------------------------------------------------- *
+ *                             Basbosa Helper Functions                              *
+ * ------------------------------------------------------------------------- */
+
+static void Basbosa_uheap_init()
+{
+	LIST_INIT(&uh_free_areas);
+	LIST_INIT(&uh_unused_nodes);
+	for (int i = 0; i < UH_MAX_FREE_AREAS; i++)
+		LIST_INSERT_HEAD(&uh_unused_nodes, &uh_node_pool[i]);
+	init_uspinlock(&uheap_lock, "uheap_lock", 1);
+}
+
+//=====================================================
+// PAGE ALLOCATOR: CUSTOM FIT   O(#free areas)
+// returns page-aligned VA or NULL. Does NOT call any syscall
+//=====================================================
+static void* uh_page_alloc(uint32 size)
+{
+	if (size == 0) return NULL;
+
+	// overflow guard (ROUNDUP momken yel-lef lw size kebeer awy)
+	if (size > USER_HEAP_MAX - uheapPageAllocStart) return NULL;
+
+	uint32 required_pages = ROUNDUP(size, PAGE_SIZE) / PAGE_SIZE;
+
+	struct UFreeArea *node = NULL, *exact = NULL, *worst = NULL;
+	LIST_FOREACH(node, &uh_free_areas, UFreeArea)
+	{
+		if (node->num_pages == required_pages)
+		{
+			exact = node;
+			break;
+		}
+		if (node->num_pages > required_pages &&
+			(worst == NULL || node->num_pages > worst->num_pages))
+			worst = node;
+	}
+
+	uint32 va;
+	if (exact != NULL)
+		va = exact->start_va;
+	else if (worst != NULL)
+		va = worst->start_va;
+	else
+	{
+		uint32 remaining_pages = (USER_HEAP_MAX - uheapPageAllocBreak) / PAGE_SIZE;
+		if (required_pages > remaining_pages) return NULL;
+		va = uheapPageAllocBreak;
+	}
+
+	// ===== commit =====
+	if (exact != NULL)
+	{
+		LIST_REMOVE(&uh_free_areas, exact);
+		LIST_INSERT_HEAD(&uh_unused_nodes, exact);
+	}
+	else if (worst != NULL)
+	{
+		worst->start_va += required_pages * PAGE_SIZE;
+		worst->num_pages -= required_pages;
+	}
+	else
+	{
+		uheapPageAllocBreak += required_pages * PAGE_SIZE;
+	}
+
+	uh_size_in_pages[UH_IDX(va)] = required_pages;
+	return (void*)va;
+}
+
+//=====================================================
+// add hole + merge + lower the break    O(#free areas)
+//=====================================================
+static void uh_add_free_area(uint32 va, uint32 n)
+{
+	struct UFreeArea *node = LIST_FIRST(&uh_unused_nodes);
+	if (node == NULL)
+		panic("user heap: out of free-area nodes");
+	LIST_REMOVE(&uh_unused_nodes, node);
+
+	node->start_va = va;
+	node->num_pages = n;
+
+	// sorted insert
+	struct UFreeArea *pos = NULL;
+	LIST_FOREACH(pos, &uh_free_areas, UFreeArea)
+	{
+		if (pos->start_va > va) break;
+	}
+	if (pos != NULL)
+		LIST_INSERT_BEFORE(&uh_free_areas, pos, node);
+	else
+		LIST_INSERT_TAIL(&uh_free_areas, node);
+
+	// merge with next
+	struct UFreeArea *nxt = LIST_NEXT(node);
+	if (nxt != NULL && node->start_va + node->num_pages * PAGE_SIZE == nxt->start_va)
+	{
+		node->num_pages += nxt->num_pages;
+		LIST_REMOVE(&uh_free_areas, nxt);
+		LIST_INSERT_HEAD(&uh_unused_nodes, nxt);
+	}
+
+	// merge with prev
+	struct UFreeArea *prev = LIST_PREV(node);
+	if (prev != NULL && prev->start_va + prev->num_pages * PAGE_SIZE == node->start_va)
+	{
+		prev->num_pages += node->num_pages;
+		LIST_REMOVE(&uh_free_areas, node);
+		LIST_INSERT_HEAD(&uh_unused_nodes, node);
+		node = prev;
+	}
+
+	// lower the break
+	if (node->start_va + node->num_pages * PAGE_SIZE == uheapPageAllocBreak)
+	{
+		uheapPageAllocBreak = node->start_va;
+		LIST_REMOVE(&uh_free_areas, node);
+		LIST_INSERT_HEAD(&uh_unused_nodes, node);
+	}
+}
+
+//=====================================================
+// returns number of freed pages, or 0 if invalid
+//=====================================================
+static uint32 uh_page_free(uint32 va)
+{
+	if (va < uheapPageAllocStart || va >= uheapPageAllocBreak) return 0;
+	if (va % PAGE_SIZE != 0) return 0;
+
+	uint32 n = uh_size_in_pages[UH_IDX(va)];
+	if (n == 0) return 0;            // msh bedayet allocation aw double free
+
+	uh_size_in_pages[UH_IDX(va)] = 0;
+	uh_add_free_area(va, n);
+	return n;
 }

@@ -170,13 +170,13 @@ void allocate_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 	//Comment the following line
 	//panic("allocate_user_mem() is not implemented yet...!!");
 
-	if (e == NULL || size == 0)
+	if (e == NULL || size == 0 || virtual_address + size < USER_HEAP_START || virtual_address + size >= USER_HEAP_MAX)
 			return;
 
 		uint32 va  = ROUNDDOWN(virtual_address, PAGE_SIZE);
 		uint32 end = ROUNDUP(virtual_address + size, PAGE_SIZE);
 
-		for (; va < end; va += PAGE_SIZE)
+		while (va < end)
 		{
 			uint32 *ptr_page_table = NULL;
 			// get_page_table: TABLE_NOT_EXIST => ptr_page_table = 0
@@ -189,6 +189,8 @@ void allocate_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 			// Mark ONLY. NO frame, NO page-file entry (lazy allocation)
 			// PERM_PRESENT is left untouched (stays 0)
 			ptr_page_table[PTX(va)] |= PERM_UHPAGE;
+
+			va += PAGE_SIZE;
 		}
 }
 
@@ -205,54 +207,55 @@ void free_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 	if (e == NULL || size == 0)
 			return;
 
-		uint32 start = ROUNDDOWN(virtual_address, PAGE_SIZE);
-		uint32 end   = ROUNDUP(virtual_address + size, PAGE_SIZE);
+	uint32 start = ROUNDDOWN(virtual_address, PAGE_SIZE);
+	uint32 end   = ROUNDUP(virtual_address + size, PAGE_SIZE);
 
-		// [1] O(#pages): unmark + remove from page file
-		for (uint32 va = start; va < end; va += PAGE_SIZE)
+	// unmark the pages and remove them from the page file
+	for (uint32 va = start; va < end; va += PAGE_SIZE)
+	{
+		uint32 *ptr_page_table = NULL;
+		get_page_table(e->env_page_directory, va, &ptr_page_table);
+		if (ptr_page_table != NULL)
 		{
-			uint32 *ptr_page_table = NULL;
-			get_page_table(e->env_page_directory, va, &ptr_page_table);
-			if (ptr_page_table != NULL)
-			{
-				ptr_page_table[PTX(va)] &= ~PERM_UHPAGE;
-			}
-			// safe even if the page was never written to the page file
-			pf_remove_env_page(e, va);
+			ptr_page_table[PTX(va)] &= ~PERM_UHPAGE;
 		}
+		pf_remove_env_page(e, va);
+	}
 
-		// [2] O(WS size): remove from Active list (and its frames from RAM)
-		struct WorkingSetElement *wse = NULL;
-		LIST_FOREACH(wse, &(e->page_WS_active_list), WorkingSetElement)
+	// remove the pages mn active list
+	struct WorkingSetElement *wse = NULL;
+	LIST_FOREACH(wse, &(e->page_WS_active_list), WorkingSetElement)
+	{
+		uint32 wva = ROUNDDOWN(wse->virtual_address, PAGE_SIZE);
+		if (wva >= start && wva < end)
 		{
-			uint32 wva = ROUNDDOWN(wse->virtual_address, PAGE_SIZE);
-			if (wva >= start && wva < end)
-			{
-				unmap_frame(e->env_page_directory, wva);
-				// keep the FIFO/CLOCK pointer valid
-				if (e->page_last_WS_element == wse)
-					e->page_last_WS_element = LIST_NEXT(wse);
-				LIST_REMOVE(&(e->page_WS_active_list), wse);
-				kfree(wse);
-			}
+			unmap_frame(e->env_page_directory, wva);
+			// keep the FIFO pointer valid (LIST_NEXT must be read BEFORE LIST_REMOVE)
+			if (e->page_last_WS_element == wse)
+				e->page_last_WS_element = LIST_NEXT(wse);
+			LIST_REMOVE(&(e->page_WS_active_list), wse);
+			kfree(wse);
 		}
-		// the pointer should be NULL if list is no longer full, else first element
-		if (LIST_SIZE(&(e->page_WS_active_list)) + LIST_SIZE(&(e->page_WS_second_list)) < e->page_WS_max_size)
-			e->page_last_WS_element = NULL;
-		else if (e->page_last_WS_element == NULL)
-			e->page_last_WS_element = LIST_FIRST(&(e->page_WS_active_list));
+	}
 
-		// [3] same for Second list (LRU approx)
-		LIST_FOREACH(wse, &(e->page_WS_second_list), WorkingSetElement)
+	// remove the pages from the second list
+	LIST_FOREACH(wse, &(e->page_WS_second_list), WorkingSetElement)
+	{
+		uint32 wva = wse->virtual_address;
+		if (wva >= start && wva < end)
 		{
-			uint32 wva = ROUNDDOWN(wse->virtual_address, PAGE_SIZE);
-			if (wva >= start && wva < end)
-			{
-				unmap_frame(e->env_page_directory, wva);
-				LIST_REMOVE(&(e->page_WS_second_list), wse);
-				kfree(wse);
-			}
+			unmap_frame(e->env_page_directory, wva);
+			LIST_REMOVE(&(e->page_WS_second_list), wse);
+			kfree(wse);
 		}
+	}
+
+	// fix the last WS element pointer
+	if (LIST_SIZE(&(e->page_WS_active_list)) + LIST_SIZE(&(e->page_WS_second_list)) < e->page_WS_max_size)
+		e->page_last_WS_element = NULL;
+	else if (e->page_last_WS_element == NULL)
+		e->page_last_WS_element = LIST_FIRST(&(e->page_WS_active_list));
+
 }
 
 //=====================================

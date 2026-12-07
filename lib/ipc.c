@@ -7,100 +7,138 @@
 #include <inc/syscall.h>
 #include <inc/lib.h>
 
-
 /********************/
 /*User IPC Functions*/
 /********************/
-int ipc_create_data_message(uint8 *data, uint16 length, struct Message* msg)
+int ipc_create_data_message(uint8 *data, uint16 length, struct Message *msg)
 {
-	//TODO: [PROJECT'26.IM#4] IPC#1 - [1] ipc_create_data_message
-	//Your code is here
-	//Comment the following line
-	panic("ipc_create_data_message() is not implemented yet...!!");
-	//Note: msg is a return param (passed by reference)
+	// [PROJECT'26.IM#4] IPC#1 - [1] ipc_create_data_message
+	// Your code is here
+
+	if (length <= 0 || length > MSG_MAX_SIZE)
+		return E_MB_INV_MSG;
+
+	msg->type = MSG_DATA;
+	msg->length = length;
+
+	memcpy(msg->data, data, length);
+	// for (uint16 i = 0; i < length; i++)
+	// {
+	// 	msg->data[i] = data[i];
+	// }
+
+	// Comment the following line
+	// panic("ipc_create_data_message() is not implemented yet...!!");
+	// Note: msg is a return param (passed by reference)
 
 	return 0;
 }
 int ipc_send(uint32 destMailboxHandle, struct Message *msg)
 {
-	//TODO: [PROJECT'26.IM#4] IPC#1 - [4] ipc_send
-	//Your code is here
-	//Comment the following line
-	panic("ipc_send() is not implemented yet...!!");
+	// [PROJECT'26.IM#4] IPC#1 - [4] ipc_send
+	// Your code is here
 
+	if (myEnv->env_id != msg->senderID || msg->length > MSG_MAX_SIZE)
+	{
+		return E_MB_OPER_FAILED;
+	}
+
+	int ret = sys_ipc_send(destMailboxHandle, msg);
+	if (ret < 0)
+		// errors are ranged from -1 to -9 duo to slides errors part - slide no.78
+		panic("ipc_send: sys_ipc_send failed with error %d", ret);
+	return ret;
+	// Comment the following line
+	// panic("ipc_send() is not implemented yet...!!");
 }
 int ipc_receive(uint32 srcMailboxHandle, struct Message *msg)
 {
-	//TODO: [PROJECT'26.IM#4] IPC#1 - [6] ipc_receive
-	//Your code is here
-	//Comment the following line
-	panic("ipc_receive() is not implemented yet...!!");
+	// [PROJECT'26.IM#4] IPC#1 - [6] ipc_receive
+	// Your code is here
 
+	if (msg->length > MSG_MAX_SIZE || (srcMailboxHandle == 0 && msg->receiverID != myEnv->env_id) || (srcMailboxHandle != 0 && msg->receiverID != UINT_MAX))
+		return E_MB_OPER_FAILED;
+
+	int ret = sys_ipc_receive(srcMailboxHandle, msg);
+	if (ret < 0)
+		// errors are ranged from -1 to -9 duo to slides errors part - slide no.78
+		panic("ipc_receive: sys_ipc_receive failed with error %d", ret);
+	return ret;
+	// Comment the following line
+	// panic("ipc_receive() is not implemented yet...!!");
 }
 int ipc_broadcast(uint32 destMailboxHandle, struct Message *msg)
-{
-	//TODO: [PROJECT'26.IM#5] IPC#2 - [6] ipc_broadcast
-	//Your code is here
-	//Comment the following line
-	panic("ipc_broadcast() is not implemented yet...!!");
-
+{ // checking the msg length and if it's null
+	if (msg == NULL || msg->length > MSG_MAX_SIZE)
+		return E_MB_OPER_FAILED;
+	// checking if it's a broadcast message and the sender is the current env
+	if (msg->senderID != myEnv->env_id || msg->receiverID != UINT_MAX)
+		return E_MB_OPER_FAILED;
+	int rtrn = sys_ipc_broadcast(destMailboxHandle, msg);
+	if (rtrn < 0)
+		panic("THE IPC BROADCAST IS FAILED."); // panic if the kernel broadcast returned error
+	return rtrn;
 }
 
 /******************************************************************************/
-//TODO: [PROJECT'26.IM#5] IPC#2 - [0] GIVEN FUNCTIONS
+// TODO: [PROJECT'26.IM#5] IPC#2 - [0] GIVEN FUNCTIONS
 int ipc_create_mailbox(char *mailboxName)
 {
-	//panic("not implemented yet!");
-	//1. If env list of handles is full, print error message and return E_MB_OPER_FAILED
+	// panic("not implemented yet!");
+	// 1. If env list of handles is full, print error message and return E_MB_OPER_FAILED
 	if (LIST_SIZE(&(myEnv->mailboxHandles.mailbox_handles_list)) == MB_MAX_HANDLES)
 	{
 		cprintf_colored(TEXT_ERROR_CLR, "[%d] run out of mailbox handles! can't create more\n", myEnv->env_id);
 		return E_MB_OPER_FAILED;
 	}
-	//2. Call sys_ipc_create_mailbox()
+	// 2. Call sys_ipc_create_mailbox()
 	int ret = sys_ipc_create_mailbox(mailboxName);
-	//3. If it returns error, return E_MB_OPER_FAILED. Else, return the value (i.e. mailboxHandle)
-	if (ret < 0) return E_MB_OPER_FAILED;
+	// 3. If it returns error, return E_MB_OPER_FAILED. Else, return the value (i.e. mailboxHandle)
+	if (ret < 0)
+		return E_MB_OPER_FAILED;
 	return ret;
 }
 int ipc_delete_mailbox(uint32 mailboxHandle)
 {
-	//panic("not implemented yet!");
-	//1. Call sys_ipc_delete_mailbox()
+	// panic("not implemented yet!");
+	// 1. Call sys_ipc_delete_mailbox()
 	int ret = sys_ipc_delete_mailbox(mailboxHandle);
-	//2. If it returns error, return E_MB_OPER_FAILED. Else, return 0
-	if (ret < 0) return E_MB_OPER_FAILED;
+	// 2. If it returns error, return E_MB_OPER_FAILED. Else, return 0
+	if (ret < 0)
+		return E_MB_OPER_FAILED;
 	return 0;
 }
 int ipc_connect(uint32 ownerID, char *mailboxName, uint8 connectType)
 {
-	//panic("not implemented yet!");
-	//1. If type = MB_OWNER, print error message and return E_MB_OPER_FAILED
+	// panic("not implemented yet!");
+	// 1. If type = MB_OWNER, print error message and return E_MB_OPER_FAILED
 	if (connectType == MB_OWNER)
 	{
 		cprintf_colored(TEXT_ERROR_CLR, "[%d] is already the owner of %x mailbox! can't connect to it\n", myEnv->env_id, mailboxName);
 		return E_MB_OPER_FAILED;
 	}
-	//2. If env list of handles is full, print error message and return E_MB_OPER_FAILED
+	// 2. If env list of handles is full, print error message and return E_MB_OPER_FAILED
 	if (LIST_SIZE(&(myEnv->mailboxHandles.mailbox_handles_list)) == MB_MAX_HANDLES)
 	{
 		cprintf_colored(TEXT_ERROR_CLR, "[%d] run out of mailbox handles! can't connect more\n", myEnv->env_id);
 		return E_MB_OPER_FAILED;
 	}
-	//3. Call sys_ipc_connect()
+	// 3. Call sys_ipc_connect()
 	int ret = sys_ipc_connect(ownerID, mailboxName, connectType);
-	//4. If it returns error, return E_MB_OPER_FAILED. Else, return the value (i.e. mailboxHandle)
-	if (ret < 0) return E_MB_OPER_FAILED;
-		return ret;
+	// 4. If it returns error, return E_MB_OPER_FAILED. Else, return the value (i.e. mailboxHandle)
+	if (ret < 0)
+		return E_MB_OPER_FAILED;
+	return ret;
 }
 
 int ipc_disconnect(uint32 mailboxHandle)
 {
-	//panic("not implemented yet!");
-	//1. Call sys_ipc_disconnect()
+	// panic("not implemented yet!");
+	// 1. Call sys_ipc_disconnect()
 	int ret = sys_ipc_disconnect(mailboxHandle);
-	//2. If it returns error, return E_MB_OPER_FAILED. Else, return 0
-	if (ret < 0) return E_MB_OPER_FAILED;
+	// 2. If it returns error, return E_MB_OPER_FAILED. Else, return 0
+	if (ret < 0)
+		return E_MB_OPER_FAILED;
 	return 0;
 }
 /******************************************************************************/

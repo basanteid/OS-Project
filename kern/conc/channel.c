@@ -45,6 +45,7 @@ void sleep(struct Channel *chan, struct kspinlock *lk)
 	acquire_kspinlock(&ProcessQueues.qlock); // lock the q to prevent missed wake up
 	struct Env *cur_p = get_cpu_proc();		 // get a copy of the address of the process on the CPU
 	cur_p->env_status = ENV_BLOCKED;		 // makes it's status BLOCKED
+	cur_p->priority = 0;					 // MLFQ: after blocking, the process returns to level 0
 	enqueue(&(chan->queue), cur_p);			 // push it in the channel (queue)
 	release_kspinlock(lk);					 // release the spin lock on the sleep lock
 	sched();								 // switch to another process

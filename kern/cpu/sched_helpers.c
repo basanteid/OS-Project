@@ -10,23 +10,23 @@
 #include <kern/cmd/command_prompt.h>
 #include <kern/cpu/cpu.h>
 
-//void on_clock_update_WS_time_stamps();
-extern void cleanup_buffers(struct Env* e);
+// void on_clock_update_WS_time_stamps();
+extern void cleanup_buffers(struct Env *e);
 //================
 
 /******************************************************************************/
-//TODO: [PROJECT'26.IM#3] CPU SCHEDULER - [0] GIVEN FUNCTIONS
+// TODO: [PROJECT'26.IM#3] CPU SCHEDULER - [0] GIVEN FUNCTIONS
 /******************************************************************************/
 //=================================================================================//
 //============================== QUEUE FUNCTIONS ==================================//
 //=================================================================================//
-//TODO: [PROJECT'26.GM#4] BLOCKING - [0] GIVEN FUNCTIONS
+// TODO: [PROJECT'26.GM#4] BLOCKING - [0] GIVEN FUNCTIONS
 //================================
 // [1] Initialize the given queue:
 //================================
-void init_queue(struct Env_Queue* queue)
+void init_queue(struct Env_Queue *queue)
 {
-	if(queue != NULL)
+	if (queue != NULL)
 	{
 		LIST_INIT(queue);
 	}
@@ -35,9 +35,9 @@ void init_queue(struct Env_Queue* queue)
 //================================
 // [2] Get queue size:
 //================================
-int queue_size(struct Env_Queue* queue)
+int queue_size(struct Env_Queue *queue)
 {
-	if(queue != NULL)
+	if (queue != NULL)
 	{
 		return LIST_SIZE(queue);
 	}
@@ -50,10 +50,10 @@ int queue_size(struct Env_Queue* queue)
 //====================================
 // [3] Enqueue env in the given queue:
 //====================================
-void enqueue(struct Env_Queue* queue, struct Env* env)
+void enqueue(struct Env_Queue *queue, struct Env *env)
 {
-	assert(queue != NULL)	;
-	if(env != NULL)
+	assert(queue != NULL);
+	if (env != NULL)
 	{
 		LIST_INSERT_HEAD(queue, env);
 	}
@@ -62,10 +62,11 @@ void enqueue(struct Env_Queue* queue, struct Env* env)
 //======================================
 // [4] Dequeue env from the given queue:
 //======================================
-struct Env* dequeue(struct Env_Queue* queue)
+struct Env *dequeue(struct Env_Queue *queue)
 {
-	if (queue == NULL) return NULL;
-	struct Env* envItem = LIST_LAST(queue);
+	if (queue == NULL)
+		return NULL;
+	struct Env *envItem = LIST_LAST(queue);
 	if (envItem != NULL)
 	{
 		LIST_REMOVE(queue, envItem);
@@ -76,9 +77,9 @@ struct Env* dequeue(struct Env_Queue* queue)
 //====================================
 // [5] Remove env from the given queue:
 //====================================
-void remove_from_queue(struct Env_Queue* queue, struct Env* e)
+void remove_from_queue(struct Env_Queue *queue, struct Env *e)
 {
-	assert(queue != NULL)	;
+	assert(queue != NULL);
 
 	if (e != NULL)
 	{
@@ -89,14 +90,15 @@ void remove_from_queue(struct Env_Queue* queue, struct Env* e)
 //========================================
 // [6] Search by envID in the given queue:
 //========================================
-struct Env* find_env_in_queue(struct Env_Queue* queue, uint32 envID)
+struct Env *find_env_in_queue(struct Env_Queue *queue, uint32 envID)
 {
-	if (queue == NULL) return NULL;
+	if (queue == NULL)
+		return NULL;
 
-	struct Env * ptr_env=NULL;
+	struct Env *ptr_env = NULL;
 	LIST_FOREACH(ptr_env, queue, Env)
 	{
-		if(ptr_env->env_id == envID)
+		if (ptr_env->env_id == envID)
 		{
 			return ptr_env;
 		}
@@ -129,17 +131,17 @@ void sched_delete_ready_queues()
 //============================================================
 // [2] Insert the given Env in the priority-based Ready Queue:
 //============================================================
-void sched_insert_ready(struct Env* env)
+void sched_insert_ready(struct Env *env)
 {
 	/*To protect process Qs (or info of current process) in multi-CPU*/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("sched: q.lock is not held by this CPU while it's expected to be.");
 	/*********************************************************************/
 
 	assert(env != NULL);
 	{
-		//cprintf("\nInserting %d into ready queue 0\n", env->env_id);
-		env->env_status = ENV_READY ;
+		// cprintf("\nInserting %d into ready queue 0\n", env->env_id);
+		env->env_status = ENV_READY;
 		enqueue(&(ProcessQueues.env_ready_queues[env->priority]), env);
 		env->isExpandedBefore = env->priority;
 	}
@@ -148,23 +150,23 @@ void sched_insert_ready(struct Env* env)
 //=================================================
 // [3] Remove the given Env from the Ready Queue(s):
 //=================================================
-void sched_remove_ready(struct Env* env)
+void sched_remove_ready(struct Env *env)
 {
 	/*To protect process Qs (or info of current process) in multi-CPU*/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("sched: q.lock is not held by this CPU while it's expected to be.");
 	/*********************************************************************/
 
 	assert(env != NULL && env->env_status == ENV_READY);
 	{
-		for (int i = 0 ; i < num_of_ready_queues ; i++)
+		for (int i = 0; i < num_of_ready_queues; i++)
 		{
-			struct Env * ptr_env = find_env_in_queue(&(ProcessQueues.env_ready_queues[i]), env->env_id);
+			struct Env *ptr_env = find_env_in_queue(&(ProcessQueues.env_ready_queues[i]), env->env_id);
 			if (ptr_env != NULL)
 			{
 				LIST_REMOVE(&(ProcessQueues.env_ready_queues[i]), env);
 				env->env_status = ENV_UNKNOWN;
-				return ;
+				return;
 			}
 		}
 	}
@@ -173,16 +175,16 @@ void sched_remove_ready(struct Env* env)
 //=================================================
 // [4] Insert the given Env in NEW Queue:
 //=================================================
-void sched_insert_new(struct Env* env)
+void sched_insert_new(struct Env *env)
 {
 	/*To protect process Qs (or info of current process) in multi-CPU*/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("sched: q.lock is not held by this CPU while it's expected to be.");
 	/*********************************************************************/
 
 	assert(env != NULL);
 	{
-		env->env_status = ENV_NEW ;
+		env->env_status = ENV_NEW;
 		enqueue(&ProcessQueues.env_new_queue, env);
 	}
 }
@@ -190,16 +192,16 @@ void sched_insert_new(struct Env* env)
 //=================================================
 // [5] Remove the given Env from NEW Queue:
 //=================================================
-void sched_remove_new(struct Env* env)
+void sched_remove_new(struct Env *env)
 {
 	/*To protect process Qs (or info of current process) in multi-CPU*/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("sched: q.lock is not held by this CPU while it's expected to be.");
 	/*********************************************************************/
 
 	assert(env != NULL && env->env_status == ENV_NEW);
 	{
-		LIST_REMOVE(&ProcessQueues.env_new_queue, env) ;
+		LIST_REMOVE(&ProcessQueues.env_new_queue, env);
 		env->env_status = ENV_UNKNOWN;
 	}
 }
@@ -207,33 +209,36 @@ void sched_remove_new(struct Env* env)
 //=================================================
 // [6] Insert the given Env in EXIT Queue:
 //=================================================
-void sched_insert_exit(struct Env* env)
+void sched_insert_exit(struct Env *env)
 {
 	/*To protect process Qs (or info of current process) in multi-CPU*/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("sched: q.lock is not held by this CPU while it's expected to be.");
 	/*********************************************************************/
 
 	assert(env != NULL);
 	{
-		if(isBufferingEnabled()) {cleanup_buffers(env);}
-		env->env_status = ENV_EXIT ;
+		if (isBufferingEnabled())
+		{
+			cleanup_buffers(env);
+		}
+		env->env_status = ENV_EXIT;
 		enqueue(&ProcessQueues.env_exit_queue, env);
 	}
 }
 //=================================================
 // [7] Remove the given Env from EXIT Queue:
 //=================================================
-void sched_remove_exit(struct Env* env)
+void sched_remove_exit(struct Env *env)
 {
 	/*To protect process Qs (or info of current process) in multi-CPU*/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("sched: q.lock is not held by this CPU while it's expected to be.");
 	/*********************************************************************/
 
 	assert(env != NULL && env->env_status == ENV_EXIT);
 	{
-		LIST_REMOVE(&ProcessQueues.env_exit_queue, env) ;
+		LIST_REMOVE(&ProcessQueues.env_exit_queue, env);
 		env->env_status = ENV_UNKNOWN;
 	}
 }
@@ -241,19 +246,19 @@ void sched_remove_exit(struct Env* env)
 //=================================================
 // [8] Sched the given Env in NEW Queue:
 //=================================================
-void sched_new_env(struct Env* e)
+void sched_new_env(struct Env *e)
 {
-	  //cprintf("\n[SCHED_NEW_ENV] acquire: lock status before acquire = %d\n", qlock.locked);
-	acquire_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
+	// cprintf("\n[SCHED_NEW_ENV] acquire: lock status before acquire = %d\n", qlock.locked);
+	acquire_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
 
-	//add the given env to the scheduler NEW queue
-	assert (e!=NULL);
+	// add the given env to the scheduler NEW queue
+	assert(e != NULL);
 	{
 		sched_insert_new(e);
 	}
 
-	release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	  //cprintf("\n[SCHED_NEW_ENV] release: lock status after = %d\n", qlock.locked);
+	release_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+											   // cprintf("\n[SCHED_NEW_ENV] release: lock status after = %d\n", qlock.locked);
 }
 
 //=================================================
@@ -261,32 +266,32 @@ void sched_new_env(struct Env* e)
 //=================================================
 void sched_run_env(uint32 envId)
 {
-	  //cprintf("\n[SCHED_RUN_ENV] acquire: lock status before acquire = %d\n", qlock.locked);
-	acquire_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	struct Env* ptr_env=NULL;
+	// cprintf("\n[SCHED_RUN_ENV] acquire: lock status before acquire = %d\n", qlock.locked);
+	acquire_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+	struct Env *ptr_env = NULL;
 	LIST_FOREACH(ptr_env, &ProcessQueues.env_new_queue, Env)
 	{
-		if(ptr_env->env_id == envId)
+		if (ptr_env->env_id == envId)
 		{
 			sched_remove_new(ptr_env);
 			sched_insert_ready(ptr_env);
 
-			/*2015*///if scheduler not run yet, then invoke it!
+			/*2015*/ // if scheduler not run yet, then invoke it!
 			if (mycpu()->scheduler_status == SCH_STOPPED)
 			{
-				release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-				  //cprintf("\n[SCHED_RUN_ENV] release#1: lock status after = %d\n", qlock.locked);
+				release_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+														   // cprintf("\n[SCHED_RUN_ENV] release#1: lock status after = %d\n", qlock.locked);
 				fos_scheduler();
 			}
 			else
 			{
-				//can be invoked from a running environment via sys_run_env(), so just release the lock and resume
+				// can be invoked from a running environment via sys_run_env(), so just release the lock and resume
 			}
 			break;
 		}
 	}
-	release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	  //cprintf("\n[SCHED_RUN_ENV] release#2: lock status after = %d\n", qlock.locked);
+	release_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+											   // cprintf("\n[SCHED_RUN_ENV] release#2: lock status after = %d\n", qlock.locked);
 }
 
 //=================================================
@@ -295,14 +300,14 @@ void sched_run_env(uint32 envId)
 void sched_exit_env(uint32 envId)
 {
 	bool lock_already_held = holding_kspinlock(&ProcessQueues.qlock);
-	  //cprintf("\n[SCHED_EXIT_ENV] acquire: lock status before acquire = %d\n", qlock.locked);
+	// cprintf("\n[SCHED_EXIT_ENV] acquire: lock status before acquire = %d\n", qlock.locked);
 	if (!lock_already_held)
 	{
 		acquire_kspinlock(&ProcessQueues.qlock);
 	}
-	struct Env* ptr_env=NULL;
+	struct Env *ptr_env = NULL;
 	int found = 0;
-	struct Env* cur_env = get_cpu_proc();
+	struct Env *cur_env = get_cpu_proc();
 	if (cur_env != NULL)
 	{
 		if (cur_env->env_id == envId)
@@ -315,7 +320,7 @@ void sched_exit_env(uint32 envId)
 	{
 		LIST_FOREACH(ptr_env, &ProcessQueues.env_new_queue, Env)
 		{
-			if(ptr_env->env_id == envId)
+			if (ptr_env->env_id == envId)
 			{
 				sched_remove_new(ptr_env);
 				found = 1;
@@ -325,14 +330,14 @@ void sched_exit_env(uint32 envId)
 	}
 	if (!found)
 	{
-		for (int i = 0 ; i < num_of_ready_queues ; i++)
+		for (int i = 0; i < num_of_ready_queues; i++)
 		{
 			if (!LIST_EMPTY(&(ProcessQueues.env_ready_queues[i])))
 			{
-				ptr_env=NULL;
+				ptr_env = NULL;
 				LIST_FOREACH(ptr_env, &(ProcessQueues.env_ready_queues[i]), Env)
 				{
-					if(ptr_env->env_id == envId)
+					if (ptr_env->env_id == envId)
 					{
 						LIST_REMOVE(&(ProcessQueues.env_ready_queues[i]), ptr_env);
 						found = 1;
@@ -340,26 +345,26 @@ void sched_exit_env(uint32 envId)
 					}
 				}
 			}
-			if (found) break;
+			if (found)
+				break;
 		}
 	}
-
 
 	if (found)
 	{
 		cprintf("[SCHED_EXIT_ENV] process is found\n");
 		sched_insert_exit(ptr_env);
 
-		//If it's the curenv, then reinvoke the scheduler as there's no meaning to return back
-		//to an exited env. Status already set to EXIT in the sched_insert_exit()
-		//It's the fos_scheduler task to release the lock on the Qs after context_switch to it from
-		//this process
+		// If it's the curenv, then reinvoke the scheduler as there's no meaning to return back
+		// to an exited env. Status already set to EXIT in the sched_insert_exit()
+		// It's the fos_scheduler task to release the lock on the Qs after context_switch to it from
+		// this process
 		if (cur_env->env_id == envId)
 		{
-//			cprintf("\n[%d:%s] LAST WS BEFORE EXIT\n", cur_env->env_id,  cur_env->prog_name);
-//			env_page_ws_print(cur_env);
-			//2024: Replaced by sched() which call context switch
-			//fos_scheduler();
+			//			cprintf("\n[%d:%s] LAST WS BEFORE EXIT\n", cur_env->env_id,  cur_env->prog_name);
+			//			env_page_ws_print(cur_env);
+			// 2024: Replaced by sched() which call context switch
+			// fos_scheduler();
 			sched();
 		}
 	}
@@ -367,9 +372,8 @@ void sched_exit_env(uint32 envId)
 	{
 		release_kspinlock(&ProcessQueues.qlock);
 	}
-	//cprintf("\n[SCHED_EXIT_ENV] release: lock status after = %d\n", qlock.locked);
+	// cprintf("\n[SCHED_EXIT_ENV] release: lock status after = %d\n", qlock.locked);
 }
-
 
 /*2015*/
 //=================================================
@@ -377,14 +381,14 @@ void sched_exit_env(uint32 envId)
 //=================================================
 void sched_kill_env(uint32 envId)
 {
-	acquire_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	struct Env* ptr_env=NULL;
+	acquire_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+	struct Env *ptr_env = NULL;
 	int found = 0;
 	if (!found)
 	{
 		LIST_FOREACH(ptr_env, &ProcessQueues.env_new_queue, Env)
 		{
-			if(ptr_env->env_id == envId)
+			if (ptr_env->env_id == envId)
 			{
 				cprintf("[BEGIN] killing[%d] %s from the NEW queue...", ptr_env->env_id, ptr_env->prog_name);
 				sched_remove_new(ptr_env);
@@ -395,14 +399,14 @@ void sched_kill_env(uint32 envId)
 	}
 	if (!found)
 	{
-		for (int i = 0 ; i < num_of_ready_queues ; i++)
+		for (int i = 0; i < num_of_ready_queues; i++)
 		{
 			if (!LIST_EMPTY(&(ProcessQueues.env_ready_queues[i])))
 			{
-				ptr_env=NULL;
+				ptr_env = NULL;
 				LIST_FOREACH(ptr_env, &(ProcessQueues.env_ready_queues[i]), Env)
 				{
-					if(ptr_env->env_id == envId)
+					if (ptr_env->env_id == envId)
 					{
 						cprintf("[BEGIN] killing[%d] %s from the READY queue #%d...", ptr_env->env_id, ptr_env->prog_name, i);
 						LIST_REMOVE(&(ProcessQueues.env_ready_queues[i]), ptr_env);
@@ -417,10 +421,10 @@ void sched_kill_env(uint32 envId)
 	}
 	if (!found)
 	{
-		ptr_env=NULL;
+		ptr_env = NULL;
 		LIST_FOREACH(ptr_env, &ProcessQueues.env_exit_queue, Env)
 		{
-			if(ptr_env->env_id == envId)
+			if (ptr_env->env_id == envId)
 			{
 				cprintf("[BEGIN] killing[%d] %s from the EXIT queue...\n", ptr_env->env_id, ptr_env->prog_name);
 				sched_remove_exit(ptr_env);
@@ -429,16 +433,17 @@ void sched_kill_env(uint32 envId)
 			}
 		}
 	}
-	release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
+	release_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
 
 	if (found)
 	{
+		delete_user_kern_stack(ptr_env);
 		env_free(ptr_env);
 		cprintf("[END] DONE\n");
 	}
 	else
 	{
-		struct Env* cur_env = get_cpu_proc();
+		struct Env *cur_env = get_cpu_proc();
 		assert(cur_env != NULL);
 
 		if (cur_env->env_id == envId)
@@ -446,22 +451,22 @@ void sched_kill_env(uint32 envId)
 			ptr_env = cur_env;
 			assert(ptr_env->env_status == ENV_RUNNING);
 			cprintf("[BEGIN] killing a RUNNABLE environment [%d] %s...\n", ptr_env->env_id, ptr_env->prog_name);
+			delete_user_kern_stack(ptr_env);
 			env_free(ptr_env);
 			cprintf("[END] DONE\n");
 			found = 1;
-			//If it's the curenv, then reset it and reinvoke the scheduler as there's no meaning to
-			//return back to a killed env. Status already set to EXIT in the env_free()
-			//It's the fos_scheduler task to release the lock on the Qs after context_switch to it from
-			//this process
+			// If it's the curenv, then reset it and reinvoke the scheduler as there's no meaning to
+			// return back to a killed env. Status already set to EXIT in the env_free()
+			// It's the fos_scheduler task to release the lock on the Qs after context_switch to it from
+			// this process
 			/*2024: replaced by sched() to apply context_switch*/
-			//lcr3(phys_page_directory);
-			//switchkvm();
-			//fos_scheduler();
-			acquire_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
+			// lcr3(phys_page_directory);
+			// switchkvm();
+			// fos_scheduler();
+			acquire_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
 			sched();
 		}
 	}
-
 }
 
 //=================================================
@@ -469,8 +474,8 @@ void sched_kill_env(uint32 envId)
 //=================================================
 void sched_print_all()
 {
-	acquire_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	struct Env* ptr_env ;
+	acquire_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+	struct Env *ptr_env;
 	if (!LIST_EMPTY(&ProcessQueues.env_new_queue))
 	{
 		cprintf("\nThe processes in NEW queue are:\n");
@@ -484,7 +489,7 @@ void sched_print_all()
 		cprintf("\nNo processes in NEW queue\n");
 	}
 	cprintf("================================================\n");
-	for (int i = 0 ; i < num_of_ready_queues ; i++)
+	for (int i = 0; i < num_of_ready_queues; i++)
 	{
 		if (!LIST_EMPTY(&(ProcessQueues.env_ready_queues[i])))
 		{
@@ -512,7 +517,7 @@ void sched_print_all()
 	{
 		cprintf("No processes in EXIT queue\n");
 	}
-	release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
+	release_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
 }
 
 //=================================================
@@ -520,8 +525,8 @@ void sched_print_all()
 //=================================================
 void sched_run_all()
 {
-	acquire_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	struct Env* ptr_env=NULL;
+	acquire_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+	struct Env *ptr_env = NULL;
 
 	/*2023: Changed from LIST_FOREACH into DEQUEUE (based on suggestion from T52 & T73 2023.Term1)
 	 * to move the processes in FIFO order instead of LIFO in case of LIST_FOREACH
@@ -533,8 +538,8 @@ void sched_run_all()
 		sched_insert_ready(ptr_env);
 	}
 
-	release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	/*2015*///if scheduler not run yet, then invoke it!
+	release_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+	/*2015*/								   // if scheduler not run yet, then invoke it!
 	if (mycpu()->scheduler_status == SCH_STOPPED)
 		fos_scheduler();
 	else
@@ -546,8 +551,8 @@ void sched_run_all()
 //=================================================
 void sched_kill_all()
 {
-	acquire_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	struct Env* ptr_env ;
+	acquire_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+	struct Env *ptr_env;
 	if (!LIST_EMPTY(&ProcessQueues.env_new_queue))
 	{
 		cprintf("\nKILLING the processes in the NEW queue...\n");
@@ -555,6 +560,7 @@ void sched_kill_all()
 		{
 			cprintf("	killing[%d] %s...", ptr_env->env_id, ptr_env->prog_name);
 			sched_remove_new(ptr_env);
+			delete_user_kern_stack(ptr_env);
 			env_free(ptr_env);
 			cprintf("DONE\n");
 		}
@@ -564,7 +570,7 @@ void sched_kill_all()
 		cprintf("No processes in NEW queue\n");
 	}
 	cprintf("================================================\n");
-	for (int i = 0 ; i < num_of_ready_queues ; i++)
+	for (int i = 0; i < num_of_ready_queues; i++)
 	{
 		if (!LIST_EMPTY(&(ProcessQueues.env_ready_queues[i])))
 		{
@@ -573,13 +579,14 @@ void sched_kill_all()
 			{
 				cprintf("	killing[%d] %s...", ptr_env->env_id, ptr_env->prog_name);
 				LIST_REMOVE(&(ProcessQueues.env_ready_queues[i]), ptr_env);
+				delete_user_kern_stack(ptr_env);
 				env_free(ptr_env);
 				cprintf("DONE\n");
 			}
 		}
 		else
 		{
-			cprintf("No processes in READY queue #%d\n",i);
+			cprintf("No processes in READY queue #%d\n", i);
 		}
 		cprintf("================================================\n");
 	}
@@ -591,6 +598,7 @@ void sched_kill_all()
 		{
 			cprintf("	killing[%d] %s...", ptr_env->env_id, ptr_env->prog_name);
 			sched_remove_exit(ptr_env);
+			delete_user_kern_stack(ptr_env);
 			env_free(ptr_env);
 			cprintf("DONE\n");
 		}
@@ -600,27 +608,27 @@ void sched_kill_all()
 		cprintf("No processes in EXIT queue\n");
 	}
 
-	struct Env* cur_env = get_cpu_proc();
+	struct Env *cur_env = get_cpu_proc();
 	if (cur_env)
 	{
 		ptr_env = cur_env;
 		assert(ptr_env->env_status == ENV_RUNNING);
 		cprintf("killing a RUNNABLE environment [%d] %s...", ptr_env->env_id, ptr_env->prog_name);
+		delete_user_kern_stack(ptr_env);
 		env_free(ptr_env);
 		cprintf("DONE\n");
-		//If it's the curenv, then reset it and reinvoke the scheduler as there's no meaning to
-		//return back to a killed env. Status already set to EXIT in the env_free()
-		//It's the fos_scheduler task to release the lock on the Qs after context_switch to it from
-		//this process
-		//reinvoke the scheduler since there're no env to return back to it
+		// If it's the curenv, then reset it and reinvoke the scheduler as there's no meaning to
+		// return back to a killed env. Status already set to EXIT in the env_free()
+		// It's the fos_scheduler task to release the lock on the Qs after context_switch to it from
+		// this process
+		// reinvoke the scheduler since there're no env to return back to it
 		/*2024: replaced by sched() to apply context_switch*/
 		sched();
 	}
-	release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	//get into the command prompt since there're no env to return back to it
-	//fos_scheduler(); //2024: commented
+	release_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+	// get into the command prompt since there're no env to return back to it
+	// fos_scheduler(); //2024: commented
 	get_into_prompt();
-
 }
 
 /*2018*/
@@ -629,13 +637,13 @@ void sched_kill_all()
 //=================================================
 void sched_exit_all_ready_envs()
 {
-	acquire_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
-	struct Env* ptr_env=NULL;
-	for (int i = 0 ; i < num_of_ready_queues ; i++)
+	acquire_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
+	struct Env *ptr_env = NULL;
+	for (int i = 0; i < num_of_ready_queues; i++)
 	{
 		if (!LIST_EMPTY(&(ProcessQueues.env_ready_queues[i])))
 		{
-			ptr_env=NULL;
+			ptr_env = NULL;
 			LIST_FOREACH(ptr_env, &(ProcessQueues.env_ready_queues[i]), Env)
 			{
 				LIST_REMOVE(&(ProcessQueues.env_ready_queues[i]), ptr_env);
@@ -643,7 +651,7 @@ void sched_exit_all_ready_envs()
 			}
 		}
 	}
-	release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
+	release_kspinlock(&(ProcessQueues.qlock)); // CS on Qs
 }
 
 /********* for BSD Priority Scheduler *************/
@@ -651,17 +659,17 @@ int64 timer_ticks()
 {
 	return ticks;
 }
-int env_get_nice(struct Env* e)
+int env_get_nice(struct Env *e)
 {
 	panic("Not implemented yet");
 }
 
-void env_set_nice(struct Env* e, int nice_value)
+void env_set_nice(struct Env *e, int nice_value)
 {
 	panic("Not implemented yet");
 }
 
-int env_get_recent_cpu(struct Env* e)
+int env_get_recent_cpu(struct Env *e)
 {
 	panic("Not implemented yet");
 }
@@ -678,14 +686,15 @@ void env_set_priority(int envID, int priority)
 	panic("env_set_priority() is not implemented yet...!!");
 }
 
-
 /************************************************************************************/
 void sched_set_starv_thresh(uint32 starvThresh)
 {
-	//TODO: [PROJECT'26.IM#3] CPU SCHEDULING - [1] sched_set_starv_thresh
-	//Your code is here
-	//Comment the following line
-	panic("sched_set_starv_thresh() is not implemented yet...!!");
+	// TODO: [PROJECT'26.IM#3] CPU SCHEDULING - [1] sched_set_starv_thresh
+	// Your code is here
+	acquire_kspinlock(&ProcessQueues.qlock);
+	starvation_threshold = starvThresh;
+	release_kspinlock(&ProcessQueues.qlock);
+	// Comment the following line
+	// panic("sched_set_starv_thresh() is not implemented yet...!!");
 }
 /************************************************************************************/
-

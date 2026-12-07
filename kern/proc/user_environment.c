@@ -48,7 +48,8 @@ struct ProgramSegment
 
 // Used inside the PROGRAM_SEGMENT_FOREACH macro to get the first program segment
 // and then iterate on the next ones
-struct ProgramSegment *PROGRAM_SEGMENT_NEXT(struct ProgramSegment *seg, uint8 *ptr_program_start);
+struct ProgramSegment *PROGRAM_SEGMENT_NEXT(struct ProgramSegment *seg,
+											uint8 *ptr_program_start);
 struct ProgramSegment PROGRAM_SEGMENT_FIRST(uint8 *ptr_program_start);
 
 // Used inside "env_create" function to get information about each program segment inside the user program
@@ -70,10 +71,12 @@ void free_environment(struct Env *e);
 void *create_user_directory();
 /*2024*/
 void *create_user_kern_stack(uint32 *ptr_user_page_directory);
-void delete_user_kern_stack(struct Env *e);
 //======================
-static int program_segment_alloc_map_copy_workingset(struct Env *e, struct ProgramSegment *seg, uint32 *allocated_pages, uint32 remaining_ws_pages, uint32 *lastTableNumber);
-void initialize_environment(struct Env *e, uint32 *ptr_user_page_directory, unsigned int phys_user_page_directory);
+static int program_segment_alloc_map_copy_workingset(struct Env *e,
+													 struct ProgramSegment *seg, uint32 *allocated_pages,
+													 uint32 remaining_ws_pages, uint32 *lastTableNumber);
+void initialize_environment(struct Env *e, uint32 *ptr_user_page_directory,
+							unsigned int phys_user_page_directory);
 void complete_environment_initialization(struct Env *e);
 void set_environment_entry_point(struct Env *e, uint8 *ptr_program_start);
 
@@ -137,7 +140,9 @@ void env_init_percpu(void)
 // 1) CREATE NEW ENV & LOAD IT:
 //===============================
 // Allocates a new env and loads the named user program into it.
-struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsigned int LRU_second_list_size, unsigned int percent_WS_pages_to_remove)
+struct Env *env_create(char *user_program_name, unsigned int page_WS_size,
+					   unsigned int LRU_second_list_size,
+					   unsigned int percent_WS_pages_to_remove)
 {
 	//[0] 2024: Disable the interrupt through the entire function to avoid concurrency issues while:
 	//		1. switching the directories
@@ -152,7 +157,8 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 		// you should set the following "ptr_program_start" by the start address of the user program
 		uint8 *ptr_program_start = 0;
 
-		struct UserProgramInfo *ptr_user_program_info = get_user_program_info(user_program_name);
+		struct UserProgramInfo *ptr_user_program_info = get_user_program_info(
+			user_program_name);
 		if (ptr_user_program_info == 0)
 		{
 			popcli();
@@ -184,7 +190,8 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 #if USE_KHEAP
 		{
 			ptr_user_page_directory = create_user_directory();
-			phys_user_page_directory = kheap_physical_address((uint32)ptr_user_page_directory);
+			phys_user_page_directory = kheap_physical_address(
+				(uint32)ptr_user_page_directory);
 		}
 #endif
 		//[4] initialize the new environment by the virtual address of the page directory
@@ -202,11 +209,14 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 
 		// 2018
 		if (percent_WS_pages_to_remove == 0) // If not entered as input, 0 as default value
-			e->percentage_of_WS_pages_to_be_removed = DEFAULT_PERCENT_OF_PAGE_WS_TO_REMOVE;
+			e->percentage_of_WS_pages_to_be_removed =
+				DEFAULT_PERCENT_OF_PAGE_WS_TO_REMOVE;
 		else
-			e->percentage_of_WS_pages_to_be_removed = percent_WS_pages_to_remove;
+			e->percentage_of_WS_pages_to_be_removed =
+				percent_WS_pages_to_remove;
 
-		initialize_environment(e, ptr_user_page_directory, phys_user_page_directory);
+		initialize_environment(e, ptr_user_page_directory,
+							   phys_user_page_directory);
 
 		// We want to load the program into the user virtual space
 		// each program is constructed from one or more segments,
@@ -235,17 +245,27 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 			// Hint: use program_segment_alloc_map_copy_workingset()
 
 			// cprintf("SEGMENT #%d, dest start va = %x, dest end va = %x\n",segment_counter, seg->virtual_address, (seg->virtual_address + seg->size_in_memory));
-			LOG_STRING("===============================================================================");
-			LOG_STATMENT(cprintf("SEGMENT #%d, size_in_file = %d, size_in_memory= %d, dest va = %x", segment_counter, seg->size_in_file,
-								 seg->size_in_memory, seg->virtual_address));
-			LOG_STRING("===============================================================================");
+			LOG_STRING(
+				"===============================================================================");
+			LOG_STATMENT(
+				cprintf(
+					"SEGMENT #%d, size_in_file = %d, size_in_memory= %d, dest va = %x",
+					segment_counter, seg->size_in_file,
+					seg->size_in_memory, seg->virtual_address));
+			LOG_STRING(
+				"===============================================================================");
 
 			uint32 allocated_pages = 0;
-			program_segment_alloc_map_copy_workingset(e, seg, &allocated_pages, remaining_ws_pages, &lastTableNumber);
+			program_segment_alloc_map_copy_workingset(e, seg, &allocated_pages,
+													  remaining_ws_pages, &lastTableNumber);
 
 			remaining_ws_pages -= allocated_pages;
-			LOG_STATMENT(cprintf("SEGMENT: allocated pages in WS = %d", allocated_pages));
-			LOG_STATMENT(cprintf("SEGMENT: remaining WS pages after allocation = %d", remaining_ws_pages));
+			LOG_STATMENT(
+				cprintf("SEGMENT: allocated pages in WS = %d",
+						allocated_pages));
+			LOG_STATMENT(
+				cprintf("SEGMENT: remaining WS pages after allocation = %d",
+						remaining_ws_pages));
 
 			/// 7.2) temporary initialize 1st page in memory then writing it on page file
 			uint32 dataSrc_va = (uint32)seg->ptr_start;
@@ -261,26 +281,32 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 			if (offset_first_page)
 			{
 				memset(ptr_temp_page, 0, PAGE_SIZE);
-				for (i = seg_va; i < end_first_page; i++, src_ptr++, dst_ptr++)
+				for (i = seg_va; i < end_first_page;
+					 i++, src_ptr++, dst_ptr++)
 				{
 					*dst_ptr = *src_ptr;
 				}
 
-				if (pf_add_env_page(e, start_first_page, ptr_temp_page) == E_NO_PAGE_FILE_SPACE)
-					panic("ERROR: Page File OUT OF SPACE. can't load the program in Page file!!");
+				if (pf_add_env_page(e, start_first_page,
+									ptr_temp_page) == E_NO_PAGE_FILE_SPACE)
+					panic(
+						"ERROR: Page File OUT OF SPACE. can't load the program in Page file!!");
 
 				// LOG_STRING(" -------------------- PAGE FILE: 1st page is written");
 			}
 
 			/// 7.3) Start writing the segment ,from 2nd page until before last page, to page file ...
 
-			uint32 start_last_page = ROUNDDOWN(seg_va + seg->size_in_file, PAGE_SIZE);
+			uint32 start_last_page = ROUNDDOWN(seg_va + seg->size_in_file,
+											   PAGE_SIZE);
 			uint32 end_last_page = seg_va + seg->size_in_file;
 
-			for (i = end_first_page; i < start_last_page; i += PAGE_SIZE, src_ptr += PAGE_SIZE)
+			for (i = end_first_page; i < start_last_page;
+				 i += PAGE_SIZE, src_ptr += PAGE_SIZE)
 			{
 				if (pf_add_env_page(e, i, src_ptr) == E_NO_PAGE_FILE_SPACE)
-					panic("ERROR: Page File OUT OF SPACE. can't load the program in Page file!!");
+					panic(
+						"ERROR: Page File OUT OF SPACE. can't load the program in Page file!!");
 			}
 			// LOG_STRING(" -------------------- PAGE FILE: 2nd page --> before last page are written");
 
@@ -289,24 +315,31 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 			dst_ptr = (uint8 *)ptr_temp_page;
 			memset(dst_ptr, 0, PAGE_SIZE);
 
-			for (i = start_last_page; i < end_last_page; i++, src_ptr++, dst_ptr++)
+			for (i = start_last_page; i < end_last_page;
+				 i++, src_ptr++, dst_ptr++)
 			{
 				*dst_ptr = *src_ptr;
 			}
-			if (pf_add_env_page(e, start_last_page, ptr_temp_page) == E_NO_PAGE_FILE_SPACE)
-				panic("ERROR: Page File OUT OF SPACE. can't load the program in Page file!!");
+			if (pf_add_env_page(e, start_last_page,
+								ptr_temp_page) == E_NO_PAGE_FILE_SPACE)
+				panic(
+					"ERROR: Page File OUT OF SPACE. can't load the program in Page file!!");
 
 			// LOG_STRING(" -------------------- PAGE FILE: last page is written");
 
 			/// 7.5) writing the remaining seg->size_in_memory pages to disk
 
-			uint32 start_remaining_area = ROUNDUP(seg_va + seg->size_in_file, PAGE_SIZE);
+			uint32 start_remaining_area = ROUNDUP(seg_va + seg->size_in_file,
+												  PAGE_SIZE);
 			uint32 remainingLength = (seg_va + seg->size_in_memory) - start_remaining_area;
 
-			for (i = 0; i < ROUNDUP(remainingLength, PAGE_SIZE); i += PAGE_SIZE, start_remaining_area += PAGE_SIZE)
+			for (i = 0; i < ROUNDUP(remainingLength, PAGE_SIZE);
+				 i += PAGE_SIZE, start_remaining_area += PAGE_SIZE)
 			{
-				if (pf_add_empty_env_page(e, start_remaining_area, 1) == E_NO_PAGE_FILE_SPACE)
-					panic("ERROR: Page File OUT OF SPACE. can't load the program in Page file!!");
+				if (pf_add_empty_env_page(e, start_remaining_area,
+										  1) == E_NO_PAGE_FILE_SPACE)
+					panic(
+						"ERROR: Page File OUT OF SPACE. can't load the program in Page file!!");
 			}
 			// LOG_STRING(" -------------------- PAGE FILE: segment remaining area is written (the zeros) ");
 		}
@@ -321,7 +354,8 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 
 			// Here, page tables of all working set pages should be exist in memory
 			// So, get_page_table should return the existing table
-			get_page_table(e->env_page_directory, virtual_address, &ptr_page_table);
+			get_page_table(e->env_page_directory, virtual_address,
+						   &ptr_page_table);
 			ptr_page_table[PTX(virtual_address)] &= (~PERM_MODIFIED);
 		}
 #endif
@@ -344,7 +378,8 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 			// allocate and map
 			struct FrameInfo *pp = NULL;
 			allocate_frame(&pp);
-			loadtime_map_frame(e->env_page_directory, pp, stackVa, PERM_USER | PERM_WRITEABLE);
+			loadtime_map_frame(e->env_page_directory, pp, stackVa,
+							   PERM_USER | PERM_WRITEABLE);
 
 			// initialize new page by 0's
 			memset((void *)stackVa, 0, PAGE_SIZE);
@@ -356,7 +391,8 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 				LIST_INSERT_TAIL(&(e->page_WS_active_list), wse);
 				if (LIST_SIZE(&(e->page_WS_active_list)) == e->page_WS_max_size)
 				{
-					e->page_last_WS_element = LIST_FIRST(&(e->page_WS_active_list));
+					e->page_last_WS_element = LIST_FIRST(
+						&(e->page_WS_active_list));
 				}
 				else
 				{
@@ -395,7 +431,8 @@ struct Env *env_create(char *user_program_name, unsigned int page_WS_size, unsig
 			LIST_FOREACH(elm, &(e->page_WS_second_list), WorkingSetElement)
 			{
 				// set it's PRESENT bit to 0
-				pt_set_page_permissions(e->env_page_directory, elm->virtual_address, 0, PERM_PRESENT);
+				pt_set_page_permissions(e->env_page_directory,
+										elm->virtual_address, 0, PERM_PRESENT);
 			}
 		}
 
@@ -474,8 +511,53 @@ void env_free(struct Env *e)
 	// TODO: [PROJECT'26.BONUS#4] EXIT #2 - [1] env_free
 	{
 		// Your code is here
+		if (e == get_cpu_proc())
+			switchkvm();
+
+		// 1   - Delete Local MailBox
+		if (e->myMailBox != NULL)
+			ipc_delete_env_mailbox(e);
+
+		// 2&3 - pages & elements in working set
+		struct WorkingSetElement *wse;
+		while ((wse = LIST_FIRST(&e->page_WS_active_list)) != NULL)
+		{
+			unmap_frame(e->env_page_directory, wse->virtual_address);
+			LIST_REMOVE(&e->page_WS_active_list, wse);
+			kfree((void *)wse);
+		}
+		while ((wse = LIST_FIRST(&e->page_WS_second_list)) != NULL)
+		{
+			unmap_frame(e->env_page_directory, wse->virtual_address);
+			pt_set_page_permissions(e->env_page_directory, wse->virtual_address, PERM_PRESENT, 0);
+			LIST_REMOVE(&e->page_WS_second_list, wse);
+			kfree((void *)wse);
+		}
+		e->page_last_WS_element = NULL;
+
+		// 4   - page tables
+		for (uint32 pdx = 0; pdx < PDX(USER_TOP); pdx++)
+		{
+			uint32 va = pdx << 22;
+			uint32 *ptr_pt = NULL;
+			get_page_table(e->env_page_directory, va, &ptr_pt);
+			if (ptr_pt != NULL)
+			{
+				kfree(ptr_pt);
+				pd_clear_page_dir_entry(e->env_page_directory, va);
+			}
+		}
+
+		// 5   - directory
+		kfree(e->env_page_directory);
+		e->env_page_directory = NULL;
+		e->env_cr3;
+
+		// 6   - user kernel stack
+		// cann't be called in env_free()
+
 		// Comment the following line
-		panic("env_free() is not implemented yet...!!");
+		// panic("env_free() is not implemented yet...!!");
 	}
 
 	// [*] remove the array of prepaged VAs
@@ -595,7 +677,8 @@ void sched(void)
 
 	/*To protect process Qs (or info of current process) in multi-CPU*/
 	if (!holding_kspinlock(&ProcessQueues.qlock))
-		panic("sched: q.lock is not held by this CPU while it's expected to be. ");
+		panic(
+			"sched: q.lock is not held by this CPU while it's expected to be. ");
 	/*Should ensure that the ncli = 1 so that the interrupt will be released after scheduling the next proc*/
 	if (mycpu()->ncli != 1)
 		panic("sched locks: ncli = %d", mycpu()->ncli);
@@ -635,7 +718,8 @@ void switchuvm(struct Env *proc)
 		c->proc = proc;
 
 		// Initialize the TSS field of the gdt.
-		c->gdt[GD_TSS >> 3] = SEG16(STS_T32A, (uint32)(&(c->ts)), sizeof(struct Taskstate), 0);
+		c->gdt[GD_TSS >> 3] = SEG16(STS_T32A, (uint32)(&(c->ts)),
+									sizeof(struct Taskstate), 0);
 		c->gdt[GD_TSS >> 3].sd_s = 0;
 
 		// IN 1-TO-1 SWITCH MODEL: adjust the default stack for the trap to be the user kernel stack
@@ -664,7 +748,6 @@ void switchuvm(struct Env *proc)
 // context switch from curenv to env e.
 //  (This function does not return.)
 //
-
 // extern void sys_unlock_cons();
 // extern int interrupt_status ;
 //
@@ -696,7 +779,6 @@ void switchuvm(struct Env *proc)
 //	//cprintf("env_run %s [%d]: Cnt AFTER RESUME = %d\n", curenv->prog_name,curenv->env_id, cnt0);
 //	env_pop_tf((curenv->env_tf));
 //}
-
 //============================
 //===SWITCH TO USER PROGRAM:
 //============================
@@ -709,7 +791,6 @@ void switchuvm(struct Env *proc)
 // This exits the kernel and starts executing some environment's code.
 // This function does not return.
 //
-
 // void
 // env_pop_tf(struct Trapframe *tf)
 //{
@@ -723,11 +804,9 @@ void switchuvm(struct Env *proc)
 //
 //	panic("iret failed");  /* mostly to placate the compiler */
 // }
-
 //=================================================================================//
 //=============================== END MAIN FUNCTIONS ==============================//
 //=================================================================================//
-
 /******************************/
 /* HELPER FUNCTIONS */
 /******************************/
@@ -771,7 +850,9 @@ void free_environment(struct Env *e)
 // The allocation shouldn't failed
 // return 0
 //
-static int program_segment_alloc_map_copy_workingset(struct Env *e, struct ProgramSegment *seg, uint32 *allocated_pages, uint32 remaining_ws_pages, uint32 *lastTableNumber)
+static int program_segment_alloc_map_copy_workingset(struct Env *e,
+													 struct ProgramSegment *seg, uint32 *allocated_pages,
+													 uint32 remaining_ws_pages, uint32 *lastTableNumber)
 {
 	void *vaddr = seg->virtual_address;
 	uint32 length = seg->size_in_memory;
@@ -800,7 +881,8 @@ static int program_segment_alloc_map_copy_workingset(struct Env *e, struct Progr
 		allocate_frame(&p);
 
 		LOG_STRING("segment page allocated");
-		loadtime_map_frame(e->env_page_directory, p, iVA, PERM_USER | PERM_WRITEABLE);
+		loadtime_map_frame(e->env_page_directory, p, iVA,
+						   PERM_USER | PERM_WRITEABLE);
 		LOG_STRING("segment page mapped");
 
 #if USE_KHEAP
@@ -840,14 +922,16 @@ static int program_segment_alloc_map_copy_workingset(struct Env *e, struct Progr
 		// if a new table is created during the mapping, add it to the table working set
 		if (PDX(iVA) != (*lastTableNumber))
 		{
-			e->__ptr_tws[e->table_last_WS_index].virtual_address = ROUNDDOWN(iVA, PAGE_SIZE * 1024);
+			e->__ptr_tws[e->table_last_WS_index].virtual_address = ROUNDDOWN(
+				iVA, PAGE_SIZE * 1024);
 			;
 			e->__ptr_tws[e->table_last_WS_index].empty = 0;
 			e->__ptr_tws[e->table_last_WS_index].time_stamp = 0x00000000;
 			e->table_last_WS_index++;
 			e->table_last_WS_index %= __TWS_MAX_SIZE;
 			if (e->table_last_WS_index == 0)
-				panic("\nenv_create: Table working set become FULL during the application loading. Please increase the table working set size to be able to load the program successfully\n");
+				panic(
+					"\nenv_create: Table working set become FULL during the application loading. Please increase the table working set size to be able to load the program successfully\n");
 			(*lastTableNumber) = PDX(iVA);
 		}
 
@@ -860,9 +944,10 @@ static int program_segment_alloc_map_copy_workingset(struct Env *e, struct Progr
 
 	// copy program segment page from (seg->ptr_start) to (seg->virtual_address)
 
-	LOG_STATMENT(cprintf("copying data to allocated area VA %x from source %x", dst_ptr, src_ptr));
-	while ((uint32)dst_ptr < (ROUNDDOWN((uint32)vaddr, PAGE_SIZE) + (*allocated_pages) * PAGE_SIZE) &&
-		   ((uint32)dst_ptr < ((uint32)vaddr + seg->size_in_file)))
+	LOG_STATMENT(
+		cprintf("copying data to allocated area VA %x from source %x",
+				dst_ptr, src_ptr));
+	while ((uint32)dst_ptr < (ROUNDDOWN((uint32)vaddr, PAGE_SIZE) + (*allocated_pages) * PAGE_SIZE) && ((uint32)dst_ptr < ((uint32)vaddr + seg->size_in_file)))
 	{
 		*dst_ptr = *src_ptr;
 		dst_ptr++;
@@ -914,7 +999,8 @@ void *create_user_kern_stack(uint32 *ptr_user_page_directory)
 	if (stackaya_elUK == NULL)
 		panic("m3rfnash nallocate el stackaya");
 
-	pt_set_page_permissions(ptr_user_page_directory, (uint32)stackaya_elUK, 0, PERM_PRESENT);
+	pt_set_page_permissions(ptr_user_page_directory, (uint32)stackaya_elUK, 0,
+							PERM_PRESENT);
 	tlbflush();
 
 	return stackaya_elUK;
@@ -934,7 +1020,13 @@ void delete_user_kern_stack(struct Env *e)
 	// TODO: [PROJECT'26.BONUS#3] EXIT #1 - [2] delete_user_kern_stack
 	// TODO: [PROJECT'26.BONUS#4] EXIT #2 - [2] delete_user_kern_stack
 	//  Write your code here, remove the panic and write your code
-	panic("delete_user_kern_stack() is not implemented yet...!!");
+
+	pt_set_page_permissions(ptr_page_directory, (uint32)e->kstack, PERM_PRESENT, 0);
+	tlbflush();
+	kfree(e->kstack);
+	e->kstack = NULL;
+
+	// panic("delete_user_kern_stack() is not implemented yet...!!");
 
 	// Delete the allocated space for the user kernel stack of this process "e"
 	// remember to delete the bottom GUARD PAGE (i.e. not mapped)
@@ -956,7 +1048,8 @@ void delete_user_kern_stack(struct Env *e)
 // 4. Initialize the working set
 // 5. Initialize the user dynamic allocator
 //
-void initialize_environment(struct Env *e, uint32 *ptr_user_page_directory, unsigned int phys_user_page_directory)
+void initialize_environment(struct Env *e, uint32 *ptr_user_page_directory,
+							unsigned int phys_user_page_directory)
 {
 	// panic("initialize_environment function is not completed yet") ;
 	//  [1] initialize the kernel portion of the new environment's address space.
@@ -1006,7 +1099,8 @@ void initialize_environment(struct Env *e, uint32 *ptr_user_page_directory, unsi
 
 	// IPC: create & initialize mymailbox
 	if (ipc_create_env_mailbox(e, MB_MAX_MESSAGES) != 0)
-		panic("can't create the local mailbox of this environment %d\n", e->env_id);
+		panic("can't create the local mailbox of this environment %d\n",
+			  e->env_id);
 
 	// Initialize the lists and corresponding locks of this env
 #if USE_KHEAP == 1
@@ -1074,7 +1168,8 @@ void complete_environment_initialization(struct Env *e)
 {
 	// VPT and UVPT map the env's own page table, with
 	// different permissions.
-	e->env_page_directory[PDX(VPT)] = e->env_cr3 | PERM_PRESENT | PERM_WRITEABLE;
+	e->env_page_directory[PDX(VPT)] =
+		e->env_cr3 | PERM_PRESENT | PERM_WRITEABLE;
 	e->env_page_directory[PDX(UVPT)] = e->env_cr3 | PERM_PRESENT | PERM_USER;
 
 	// page file directory initialization
@@ -1144,7 +1239,8 @@ void set_environment_entry_point(struct Env *e, uint8 *ptr_program_start)
 //===============================================
 // 13) SEG NEXT [TO BE USED IN PROG_SEG_FOREACH]:
 //===============================================
-struct ProgramSegment *PROGRAM_SEGMENT_NEXT(struct ProgramSegment *seg, uint8 *ptr_program_start)
+struct ProgramSegment *PROGRAM_SEGMENT_NEXT(struct ProgramSegment *seg,
+											uint8 *ptr_program_start)
 {
 	int index = (*seg).segment_id++;
 

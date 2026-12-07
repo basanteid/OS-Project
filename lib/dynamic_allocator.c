@@ -207,7 +207,7 @@ void *realloc_block(void *va, uint32 newSize)
 
 	// hagz elmakan elgded
 	void *Eladdr_Elgdid = alloc_block(newSize);
-	
+
 	// law mafish memory
 	if (Eladdr_Elgdid == NULL)
 		return NULL;

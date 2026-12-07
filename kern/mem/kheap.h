@@ -6,9 +6,7 @@
 #endif
 
 #include <inc/types.h>
-// User added
-#include <inc/memlayout.h>
-#include <inc/queue.h>
+
 
 /*2017*/
 //Values for user heap placement strategy
@@ -19,9 +17,6 @@
 #define KHP_PLACE_WORSTFIT 	0x4
 #define KHP_PLACE_CUSTOMFIT 0x5
 
-// User added
-#define KH_IDX(va) (((uint32)(va) - KERNEL_HEAP_START) / PAGE_SIZE)
-#define MAX_FREE_AREAS (NUM_OF_KHEAP_PAGES / 2 + 1)
 
 /******************************************************************************/
 //TODO: [PROJECT'26.GM#2] KERNEL HEAP - [0] GIVEN DATA
@@ -29,15 +24,6 @@ uint32 kheapPageAllocStart ;
 uint32 kheapPageAllocBreak ;
 uint32 kheapPlacementStrategy;
 
-// User added
-struct FreeArea
-{
-    uint32 start_va;
-    uint32 num_pages;
-    LIST_ENTRY(FreeArea)
-    prev_next_info;
-};
-static struct FreeArea node_pool[MAX_FREE_AREAS];
 /******************************************************************************/
 
 /*2025*/ //Replaced by setter & getter function

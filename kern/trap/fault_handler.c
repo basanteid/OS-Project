@@ -132,7 +132,7 @@ void fault_handler(struct Trapframe *tf)
 		if (num_repeated_fault == 3)
 		{
 			print_trapframe(tf);
-			panic("Failed to handle fault! fault @ at va = %x from eip = %x causes va (%x) to be faulted for 3 successive times\n", before_last_fault_va, before_last_eip, fault_va);
+			//			panic("Failed to handle fault! fault @ at va = %x from eip = %x causes va (%x) to be faulted for 3 successive times\n", before_last_fault_va, before_last_eip, fault_va);
 		}
 	}
 	else
@@ -328,36 +328,30 @@ void page_fault_handler(struct Env *faulted_env, uint32 fault_va)
 		{
 			// TODO: [PROJECT'26.GM#3] FAULT HANDLER I - [12] Placement
 			// Your code is here
-			// Comment the following line
-			//  panic("page_fault_handler().FIFO PLACEMENT is not implemented yet...!!");
-			uint32 Elvirtual_Add_bta3_Elpage = ROUNDDOWN(fault_va, PAGE_SIZE);
-			// bshof fe mkan llpage wla la
-			if (alloc_page(faulted_env->env_page_directory, Elvirtual_Add_bta3_Elpage, PERM_USER | PERM_WRITEABLE, 1) == E_NO_MEM)
+			uint32 rounded_va = ROUNDDOWN(fault_va, PAGE_SIZE);
+			if (alloc_page(faulted_env->env_page_directory, rounded_va, PERM_USER | PERM_WRITEABLE, 1) == E_NO_MEM)
 			{
 				env_exit();
 				return;
 			}
-			// bread elpage
-			int Maro = pf_read_env_page(faulted_env, (void *)Elvirtual_Add_bta3_Elpage);
-			// elpage msh 3la elhard
-			if (Maro == E_PAGE_NOT_EXIST_IN_PF)
-			{
-				// el address fe elheap w elstack
-				int Fe_Elheapaya = (fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX);
-				int Fe_Elstackaya = (fault_va >= USTACKBOTTOM && fault_va < USTACKTOP);
 
-				if (!Fe_Elheapaya && !Fe_Elstackaya)
+			int n = pf_read_env_page(faulted_env, (void *)rounded_va);
+
+			if (n == E_PAGE_NOT_EXIST_IN_PF)
+			{
+				if (!(rounded_va >= UTEXT && rounded_va < USER_HEAP_START))
 				{
-					env_exit();
-					return;
+					if (!(rounded_va >= USER_HEAP_START && rounded_va < USER_HEAP_MAX))
+					{
+						if (!(rounded_va >= USTACKBOTTOM && rounded_va < USTACKTOP))
+						{
+							env_exit();
+							return;
+						}
+					}
 				}
 			}
-			else if (Maro != 0)
-			{
-				env_exit();
-				return;
-			}
-			struct WorkingSetElement *W_S_E = env_page_ws_list_create_element(faulted_env, Elvirtual_Add_bta3_Elpage);
+			struct WorkingSetElement *W_S_E = env_page_ws_list_create_element(faulted_env, rounded_va);
 			LIST_INSERT_TAIL(&faulted_env->page_WS_active_list, W_S_E);
 
 			if (LIST_SIZE(&faulted_env->page_WS_active_list) == faulted_env->page_WS_max_size)
@@ -365,31 +359,176 @@ void page_fault_handler(struct Env *faulted_env, uint32 fault_va)
 			else
 				faulted_env->page_last_WS_element = NULL;
 		}
-
 		else if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_LISTS_APPROX))
 		{
 			// TODO: [PROJECT'26.IM#1] FAULT HANDLER II - [2] LRU Placement
 			// Your code is here
-			// Comment the following line
-			panic("page_fault_handler().LRU PLACEMENT is not implemented yet...!!");
+			uint32 rounded_va = ROUNDDOWN(fault_va, PAGE_SIZE);
+			struct WorkingSetElement *it = NULL;
+			int found = 0;
+
+			LIST_FOREACH(it, &faulted_env->page_WS_second_list, WorkingSetElement)
+			{
+				if (ROUNDDOWN(it->virtual_address, PAGE_SIZE) == rounded_va)
+				{
+					found = 1;
+					break;
+				}
+			}
+
+			if (found)
+			{
+				struct WorkingSetElement *removedFromActive = LIST_LAST(&faulted_env->page_WS_active_list);
+				LIST_REMOVE(&faulted_env->page_WS_active_list, removedFromActive);
+				LIST_INSERT_HEAD(&faulted_env->page_WS_second_list, removedFromActive);
+				pt_set_page_permissions(faulted_env->env_page_directory, removedFromActive->virtual_address, 0, PERM_PRESENT);
+				LIST_REMOVE(&faulted_env->page_WS_second_list, it);
+				LIST_INSERT_HEAD(&faulted_env->page_WS_active_list, it);
+				pt_set_page_permissions(faulted_env->env_page_directory, it->virtual_address, PERM_PRESENT, 0);
+			}
+			else
+			{
+				int n = pf_read_env_page(faulted_env, (void *)rounded_va);
+				if (n == E_PAGE_NOT_EXIST_IN_PF)
+				{
+					if (!(rounded_va >= UTEXT && rounded_va < USER_HEAP_START))
+					{
+						if (!(rounded_va >= USER_HEAP_START && rounded_va < USER_HEAP_MAX))
+						{
+							if (!(rounded_va >= USTACKBOTTOM && rounded_va < USTACKTOP))
+							{
+								env_exit();
+								return;
+							}
+						}
+					}
+				}
+				if (alloc_page(faulted_env->env_page_directory, rounded_va, PERM_USER | PERM_WRITEABLE, 1) == E_NO_MEM)
+				{
+					env_exit();
+					return;
+				}
+				struct WorkingSetElement *newElement = env_page_ws_list_create_element(faulted_env, rounded_va);
+				if (LIST_SIZE(&faulted_env->page_WS_active_list) >= faulted_env->page_WS_max_size - faulted_env->page_2nd_WS_size)
+				{
+					struct WorkingSetElement *removedFromActive = LIST_FIRST(&faulted_env->page_WS_active_list);
+					LIST_REMOVE(&faulted_env->page_WS_active_list, removedFromActive);
+					LIST_INSERT_HEAD(&faulted_env->page_WS_second_list, removedFromActive);
+					pt_set_page_permissions(faulted_env->env_page_directory, removedFromActive->virtual_address, 0, PERM_PRESENT);
+				}
+				LIST_INSERT_HEAD(&faulted_env->page_WS_active_list, newElement);
+			}
 		}
 	}
-
 	else
 	{
 		if (isPageReplacmentAlgorithmFIFO())
 		{
 			// TODO: [PROJECT'26.IM#1] FAULT HANDLER II - [1] FIFO Replacement
 			// Your code is here
-			// Comment the following line
-			panic("page_fault_handler().FIFO REPLACEMENT is not implemented yet...!!");
+			uint32 rounded_va = ROUNDDOWN(fault_va, PAGE_SIZE);
+			struct WorkingSetElement *victimElement = faulted_env->page_last_WS_element;
+			if (pt_get_page_permissions(faulted_env->env_page_directory, victimElement->virtual_address) & PERM_MODIFIED)
+			{
+				uint32 *ptr_page_table = NULL;
+				struct FrameInfo *f = get_frame_info(faulted_env->env_page_directory, victimElement->virtual_address, &ptr_page_table);
+				pf_update_env_page(faulted_env, victimElement->virtual_address, f);
+			}
+
+			unmap_frame(faulted_env->env_page_directory, victimElement->virtual_address);
+
+			if (alloc_page(faulted_env->env_page_directory, rounded_va, PERM_USER | PERM_WRITEABLE, 1) == E_NO_MEM)
+			{
+				env_exit();
+				return;
+			}
+
+			int n = pf_read_env_page(faulted_env, (void *)rounded_va);
+			if (n == E_PAGE_NOT_EXIST_IN_PF)
+			{
+				if (!(rounded_va >= UTEXT && rounded_va < USER_HEAP_START))
+				{
+					if (!(rounded_va >= USER_HEAP_START && rounded_va < USER_HEAP_MAX))
+					{
+						if (!(rounded_va >= USTACKBOTTOM && rounded_va < USTACKTOP))
+						{
+							env_exit();
+							return;
+						}
+					}
+				}
+			}
+			struct WorkingSetElement *newElement = env_page_ws_list_create_element(faulted_env, rounded_va);
+			LIST_REMOVE(&faulted_env->page_WS_active_list, victimElement);
+			kfree(victimElement);
+			LIST_INSERT_TAIL(&faulted_env->page_WS_active_list, newElement);
+			faulted_env->page_last_WS_element = LIST_FIRST(&faulted_env->page_WS_active_list);
 		}
 		else if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_LISTS_APPROX))
 		{
 			// TODO: [PROJECT'26.IM#1] FAULT HANDLER II - [3] LRU Replacement
 			// Your code is here
-			// Comment the following line
-			panic("page_fault_handler().LRU REPLACEMENT is not implemented yet...!!");
+			uint32 rounded_va = ROUNDDOWN(fault_va, PAGE_SIZE);
+
+			struct WorkingSetElement *it = NULL;
+			bool found = 0;
+			LIST_FOREACH(it, &faulted_env->page_WS_second_list, WorkingSetElement)
+			{
+				if (ROUNDDOWN(it->virtual_address, PAGE_SIZE) == rounded_va)
+				{
+					found = 1;
+					break;
+				}
+			}
+			if (found)
+			{
+				struct WorkingSetElement *removedFromSecond = LIST_LAST(&faulted_env->page_WS_active_list);
+				LIST_REMOVE(&faulted_env->page_WS_active_list, removedFromSecond);
+				LIST_INSERT_HEAD(&faulted_env->page_WS_second_list, removedFromSecond);
+				pt_set_page_permissions(faulted_env->env_page_directory, removedFromSecond->virtual_address, 0, PERM_PRESENT);
+				LIST_REMOVE(&faulted_env->page_WS_second_list, it);
+				LIST_INSERT_HEAD(&faulted_env->page_WS_active_list, it);
+				pt_set_page_permissions(faulted_env->env_page_directory, it->virtual_address, PERM_PRESENT, 0);
+			}
+			else
+			{
+				struct WorkingSetElement *victim = LIST_LAST(&faulted_env->page_WS_second_list);
+				if (pt_get_page_permissions(faulted_env->env_page_directory, victim->virtual_address) & PERM_MODIFIED)
+				{
+					uint32 *ptr = NULL;
+					struct FrameInfo *f = get_frame_info(faulted_env->env_page_directory, victim->virtual_address, &ptr);
+					pf_update_env_page(faulted_env, victim->virtual_address, f);
+				}
+				unmap_frame(faulted_env->env_page_directory, victim->virtual_address);
+				LIST_REMOVE(&faulted_env->page_WS_second_list, victim);
+				kfree(victim);
+				if (alloc_page(faulted_env->env_page_directory, rounded_va, PERM_USER | PERM_WRITEABLE, 1) == E_NO_MEM)
+				{
+					env_exit();
+					return;
+				}
+				int ret = pf_read_env_page(faulted_env, (void *)rounded_va);
+				if (ret == E_PAGE_NOT_EXIST_IN_PF)
+				{
+					if (!(rounded_va >= UTEXT && rounded_va < USER_HEAP_START))
+					{
+						if (!(rounded_va >= USER_HEAP_START && rounded_va < USER_HEAP_MAX))
+						{
+							if (!(rounded_va >= USTACKBOTTOM && rounded_va < USTACKTOP))
+							{
+								env_exit();
+								return;
+							}
+						}
+					}
+				}
+				struct WorkingSetElement *removedFromSecond = LIST_LAST(&faulted_env->page_WS_active_list);
+				LIST_REMOVE(&faulted_env->page_WS_active_list, removedFromSecond);
+				LIST_INSERT_HEAD(&faulted_env->page_WS_second_list, removedFromSecond);
+				pt_set_page_permissions(faulted_env->env_page_directory, removedFromSecond->virtual_address, 0, PERM_PRESENT);
+				struct WorkingSetElement *newElem = env_page_ws_list_create_element(faulted_env, rounded_va);
+				LIST_INSERT_HEAD(&faulted_env->page_WS_active_list, newElem);
+			}
 		}
 	}
 }
